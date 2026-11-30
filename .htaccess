@@ -1,0 +1,8 @@
+Options -Indexes
+DirectoryIndex proxy.php
+RewriteEngine On
+RewriteRule ^$ proxy.php [L]
+
+<Files "relay-secret.php">
+    Require all denied
+</Files>

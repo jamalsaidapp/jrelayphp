@@ -1,0 +1,4 @@
+<?php
+return [
+    'PORTAL_RELAY_SECRET' => 'gRhEwBU0BKJPWhIa8C6KqnEBQOAQW5LL',
+];
