@@ -1,4 +1,4 @@
-# Marches publics PHP relay
+# PHP relay
 
 This endpoint moves outbound HTTP requests from Tendrex to a PHP host you control. It returns the website's status, selected headers, cookies, and response body to Tendrex. Signed requests can target any public website. Private networks and the relay host itself stay blocked.
 
