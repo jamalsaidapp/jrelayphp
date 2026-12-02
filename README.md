@@ -1,6 +1,6 @@
 # Marches publics PHP relay
 
-This endpoint moves outbound search and detail-page HTTP requests from Tendrex to a PHP host you control. It returns the portal's status, selected headers, cookies, and response body to Tendrex. It is a fixed-host relay, not an open proxy.
+This endpoint moves outbound HTTP requests from Tendrex to a PHP host you control. It returns the website's status, selected headers, cookies, and response body to Tendrex. Signed requests can target any public website. Private networks and the relay host itself stay blocked.
 
 ## Deploy
 
@@ -25,10 +25,10 @@ This endpoint moves outbound search and detail-page HTTP requests from Tendrex t
 
 - Every request is HMAC-authenticated and timestamped; the secret stays server-side.
 - `.htaccess` denies web access to `relay-secret.php`; upload it beside `proxy.php` and keep its secret identical to the one entered in Tendrex.
-- The relay accepts only HTTPS GET and POST requests to `www.marchespublics.gov.ma`. Re-upload `proxy.php` so DCE and PDF paths are allowed.
+- The relay accepts GET and POST requests to public `http` and `https` websites on ports 80 and 443. It refuses private, local, and metadata addresses. Re-upload `proxy.php` after this change. Tendrex still sends Marchés publics search, detail, DCE, and PDF traffic through the relay switches. Other websites can use the same signed request.
 - A portal response larger than 64 MB is rejected. The host needs enough PHP memory for the raw body plus its base64 copy (about 160 MB) and a timeout of at least 120 seconds. Re-upload `proxy.php` after changing this limit.
 - It forwards a small allowlist of headers, does not follow redirects, and serializes upstream requests so concurrent imports do not pile onto the portal.
 - Upstream `403` and `429` statuses are returned to Tendrex. The importer stops on those statuses instead of continuing to issue requests.
-- The endpoint has no CORS access and does not accept arbitrary URLs.
+- The endpoint has no CORS access. A request still needs a valid signature.
 
 The relay moves network traffic to the PHP host. HTML parsing, database writes, and other Tendrex work still run on the Tendrex host. For CPU-heavy ingestion, run the importer as a worker on the second server instead of relaying each HTTP request.

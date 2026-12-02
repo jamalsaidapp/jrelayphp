@@ -5,6 +5,92 @@ ini_set('display_errors', '0');
 header('Cache-Control: no-store, private');
 header('X-Content-Type-Options: nosniff');
 
+function blockedAddress(string $ip): bool
+{
+    $packed = @inet_pton($ip);
+    if ($packed === false) {
+        return true;
+    }
+    $mappedPrefix = str_repeat("\0", 10) . "\xff\xff";
+    if (strlen($packed) === 16 && str_starts_with($packed, $mappedPrefix)) {
+        $mapped = inet_ntop(substr($packed, 12));
+        if (!is_string($mapped)) {
+            return true;
+        }
+        $ip = $mapped;
+    }
+    return filter_var(
+        $ip,
+        FILTER_VALIDATE_IP,
+        FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
+    ) === false;
+}
+
+function blockedHostname(string $host): bool
+{
+    $host = strtolower(trim($host, "[]"));
+    if ($host === '' || $host === 'localhost' || str_ends_with($host, '.localhost') || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+        return true;
+    }
+    return $host === 'metadata.google.internal' || str_starts_with($host, 'metadata.');
+}
+
+function resolvedAddresses(string $host): array
+{
+    if (filter_var($host, FILTER_VALIDATE_IP)) {
+        return [$host];
+    }
+    $addresses = [];
+    $records = @dns_get_record($host, DNS_A + DNS_AAAA);
+    if (is_array($records)) {
+        foreach ($records as $record) {
+            if (isset($record['ip'])) {
+                $addresses[] = $record['ip'];
+            }
+            if (isset($record['ipv6'])) {
+                $addresses[] = $record['ipv6'];
+            }
+        }
+    }
+    if ($addresses === []) {
+        $v4 = @gethostbynamel($host);
+        if (is_array($v4)) {
+            $addresses = $v4;
+        }
+    }
+    return $addresses;
+}
+
+function publicWebsiteAllowed(array $target): bool
+{
+    $scheme = strtolower((string) ($target['scheme'] ?? ''));
+    $host = strtolower((string) ($target['host'] ?? ''));
+    $path = (string) ($target['path'] ?? '/');
+    $port = isset($target['port']) ? (int) $target['port'] : ($scheme === 'https' ? 443 : 80);
+    if (!in_array($scheme, ['http', 'https'], true) || blockedHostname($host)) {
+        return false;
+    }
+    if (($scheme === 'https' && $port !== 443) || ($scheme === 'http' && $port !== 80)) {
+        return false;
+    }
+    if (
+        isset($target['user']) || isset($target['pass']) || isset($target['fragment']) ||
+        $path === '' || $path[0] !== '/' || str_contains($path, '\\') || strlen($path) > 2048
+    ) {
+        return false;
+    }
+    $addresses = resolvedAddresses($host);
+    if ($addresses === []) {
+        return false;
+    }
+    foreach ($addresses as $address) {
+        if (blockedAddress($address)) {
+            return false;
+        }
+    }
+    return true;
+}
+
 function respond(int $httpStatus, array $payload): void
 {
     http_response_code($httpStatus);
@@ -71,19 +157,7 @@ if (!is_string($targetUrl) || strlen($targetUrl) > 4096 || !in_array($method, ['
 }
 
 $target = parse_url($targetUrl);
-$targetPath = is_array($target) ? (string) ($target['path'] ?? '') : '';
-if (
-    !is_array($target) ||
-    strtolower((string) ($target['scheme'] ?? '')) !== 'https' ||
-    strtolower((string) ($target['host'] ?? '')) !== 'www.marchespublics.gov.ma' ||
-    $targetPath === '' ||
-    $targetPath[0] !== '/' ||
-    str_contains($targetPath, '..') ||
-    str_contains($targetPath, '\\') ||
-    strlen($targetPath) > 512 ||
-    (isset($target['port']) && (int) $target['port'] !== 443) ||
-    isset($target['user']) || isset($target['pass']) || isset($target['fragment'])
-) {
+if (!is_array($target) || !publicWebsiteAllowed($target)) {
     respond(403, ['error' => 'target_not_allowed']);
 }
 
@@ -177,7 +251,7 @@ curl_setopt_array($curl, [
     CURLOPT_TIMEOUT => 120,
     CURLOPT_SSL_VERIFYPEER => true,
     CURLOPT_SSL_VERIFYHOST => 2,
-    CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+    CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
     CURLOPT_CUSTOMREQUEST => $method,
     CURLOPT_HTTPHEADER => $forwardHeaders,
     CURLOPT_ENCODING => '',
