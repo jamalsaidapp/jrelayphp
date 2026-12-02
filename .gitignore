@@ -21,3 +21,4 @@
 /build
 #
 relay-secret.php
+*.zip
