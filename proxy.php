@@ -71,11 +71,16 @@ if (!is_string($targetUrl) || strlen($targetUrl) > 4096 || !in_array($method, ['
 }
 
 $target = parse_url($targetUrl);
+$targetPath = is_array($target) ? (string) ($target['path'] ?? '') : '';
 if (
     !is_array($target) ||
     strtolower((string) ($target['scheme'] ?? '')) !== 'https' ||
     strtolower((string) ($target['host'] ?? '')) !== 'www.marchespublics.gov.ma' ||
-    ($target['path'] ?? '') !== '/index.php' ||
+    $targetPath === '' ||
+    $targetPath[0] !== '/' ||
+    str_contains($targetPath, '..') ||
+    str_contains($targetPath, '\\') ||
+    strlen($targetPath) > 512 ||
     (isset($target['port']) && (int) $target['port'] !== 443) ||
     isset($target['user']) || isset($target['pass']) || isset($target['fragment'])
 ) {
@@ -162,7 +167,7 @@ if ($curl === false) {
 
 $upstreamHeaders = [];
 $upstreamBody = '';
-$maxResponseBytes = 15728640;
+$maxResponseBytes = 67108864;
 
 curl_setopt_array($curl, [
     CURLOPT_RETURNTRANSFER => false,
